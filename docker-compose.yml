@@ -1,0 +1,86 @@
+version: "3.9"
+
+services:
+  delta-api:
+    build:
+      context: ./delta-market-api
+      dockerfile: Dockerfile
+    container_name: delta-api
+    restart: always
+    ports:
+      - "18080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USERNAME: ${MYSQL_USERNAME}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      THIRD_API_BASE_URL: ${THIRD_API_BASE_URL}
+      THIRD_API_TOKEN: ${THIRD_API_TOKEN}
+    volumes:
+      - ./logs/api:/app/logs
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - delta-net
+
+  mysql:
+    image: mysql:8.4
+    container_name: delta-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USERNAME}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "13306:3306"
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./deploy/mysql/conf.d:/etc/mysql/conf.d
+      - ./deploy/mysql/init:/docker-entrypoint-initdb.d
+    command:
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --default-time-zone=+08:00
+    networks:
+      - delta-net
+
+  redis:
+    image: redis:7.2
+    container_name: delta-redis
+    restart: always
+    ports:
+      - "16379:6379"
+    command: redis-server /usr/local/etc/redis/redis.conf
+    volumes:
+      - ./data/redis:/data
+      - ./deploy/redis/redis.conf:/usr/local/etc/redis/redis.conf
+    networks:
+      - delta-net
+
+  nginx:
+    image: nginx:1.25
+    container_name: delta-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d
+      - ./deploy/nginx/ssl:/etc/nginx/ssl
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - delta-api
+    networks:
+      - delta-net
+
+networks:
+  delta-net:
+    driver: bridge
